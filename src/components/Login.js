@@ -1,38 +1,74 @@
 import React, { useState } from 'react';
-import { useHistory } from 'react-router-dom';
 import api from '../api';
 
-function Login() {
+function Login({ onLogin }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const history = useHistory();
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError('');
+    setLoading(true);
+
     try {
-      const response = await api.post('/token/', { username, password });
-      localStorage.setItem('access_token', response.data.access);
-      localStorage.setItem('refresh_token', response.data.refresh);
-      // Fetch user info to get role
-      const userResponse = await api.get('/user/');
-      localStorage.setItem('role', userResponse.data.role);
-      if (userResponse.data.role === 'CUSTOMER') {
-        history.push('/customer');
-      } else {
-        history.push('/staff');
-      }
-    } catch (error) {
-      alert('Login failed');
+      // Get token
+      const tokenResponse = await api.post('token/', {
+        username,
+        password,
+      });
+
+      const { access } = tokenResponse.data;
+
+      // Get user info
+      const userResponse = await api.get('user/', {
+        headers: {
+          Authorization: `Bearer ${access}`,
+        },
+      });
+
+      const { role, username: userName } = userResponse.data;
+      onLogin(access, role, userName);
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Invalid credentials');
+      console.error(err);
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div>
-      <h2>Login</h2>
+    <div className="auth-form">
+      <h2>🔐 Login</h2>
+      {error && <div className="error-message">{error}</div>}
+      
       <form onSubmit={handleSubmit}>
-        <input type="text" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} required />
-        <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        <button type="submit">Login</button>
+        <div className="form-group">
+          <label>Username:</label>
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            required
+            placeholder="Enter your username"
+          />
+        </div>
+
+        <div className="form-group">
+          <label>Password:</label>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            placeholder="Enter your password"
+          />
+        </div>
+
+        <button type="submit" disabled={loading}>
+          {loading ? 'Logging in...' : 'Login'}
+        </button>
       </form>
     </div>
   );
